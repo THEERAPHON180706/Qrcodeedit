@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>แปลง QR code</title>
+<style>
+    
+:root {
+    --bg: #f0f2f5;
+    --card: #fff;
+    --text: #222;
+    --muted: #666;
+    --primary: #4caf50;
+    --primary-hover: #388e3c;
+    --accent: #4caf50;
+    --accent-hover: #388e3c;
+    --danger: #e74c3c;
+    --shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+    --radius: 14px;
+    --active: #000;
+}
+body, html {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.container {
+    width: 100%;
+    max-width: 760px;
+    background: var(--card);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 26px;
+    margin: 24px;
+}
+h1 { margin:0 0 8px; font-size:1.6rem; text-align:center; }
+.menu {
+    display:flex; justify-content:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;
+}
+.menu button {
+    border:0; padding:14px 20px;
+    border-radius:10px; cursor:pointer;
+    background: var(--primary); color:#fff; font-weight:600; font-size:18px;
+    transition:all 0.25s ease; display:flex; align-items:center; justify-content:center; min-width:180px;
+}
+.menu button.secondary { background: var(--accent); }
+.menu button:hover { background: var(--primary-hover); }
+.menu button.secondary:hover { background: var(--accent-hover); }
+.menu button.active {
+    background: var(--active); color:#fff;
+    box-shadow:0 4px 10px rgba(0,0,0,0.18); transform: scale(1.03);
+}
+.card { border:1px solid #e9ecef; border-radius:12px; padding:18px; }
+.row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.input {
+    flex:1 1 260px; width:100%; padding:14px;
+    border-radius:10px; border:1px solid #dcdfe4; font-size:1rem;
+    outline:none; transition:border 0.2s ease, box-shadow 0.2s ease;
+}
+.input:focus { border-color: var(--accent); box-shadow:0 0 0 3px rgba(0,123,255,0.12); }
+.btn {
+    background: var(--accent); color:#fff; border:0; cursor:pointer;
+    border-radius:10px; padding:14px 18px; font-weight:600;
+    transition:background 0.2s ease, transform 0.04s ease;
+    white-space:nowrap; font-size:1rem;
+}
+.btn:hover { background: var(--accent-hover); }
+.btn:active { transform: translateY(1px); }
+.btn-green { background: var(--primary); color:#fff; }
+.btn-green:hover { background: var(--primary-hover); }
+.btn-danger { background: var(--danger); }
+.qr-output {
+    margin-top:16px; display:flex; align-items:center; justify-content:center;
+    min-height:240px; max-width: 100%;
+    border:1px dashed #d7dbe2; border-radius:12px; padding:12px; background:#fafbfc;
+}
+.qr-output img, .qr-output canvas { max-width: 100%; height: auto; display: block; }
+.actions { margin-top:12px; display:flex; gap:10px; flex-wrap:wrap; }
+.hint { color: var(--muted); font-size:0.9rem; margin-top:8px; }
+.result { margin-top:14px; padding:14px; border-radius:10px; background:#f7fafc; border:1px solid #e4e9f0; word-break:break-word; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.toast-wrap { position: fixed; right:16px; bottom:16px; display:flex; flex-direction:column; gap:10px; z-index:9999; }
+.toast { background:#111; color:#fff; padding:12px 14px; border-radius:10px; box-shadow:var(--shadow); max-width:72vw; font-size:0.95rem; opacity:0.98; animation:slideUp 0.25s ease; }
+@keyframes slideUp { from { transform:translateY(8px); opacity:0.4; } to { transform:translateY(0); opacity:0.98; } }
+
+/* มือถือ */
+@media (max-width:600px) {
+    body { padding:10px; }
+    .container { margin: 10px; padding: 18px; }
+    .menu { flex-direction:column; align-items:stretch; }
+    .menu button { width:100%; font-size:18px; padding:14px; }
+    .row { flex-direction: column; gap: 8px; }
+    .row .input, .row .btn { flex: 0 0 100%; width: 100%; }
+    .actions { flex-direction: column; gap: 8px; }
+    .actions button, .actions a, .actions input, .actions select { width: 100%; }
+    #file { padding:10px; font-size:15px; }
+    select.input {
+        font-size: 15px;
+        padding: 12px;
+        text-align: center;
+        appearance: none;
+        background: #fff;
+        border: 1px solid #ccc;
+    }
+}
+</style>
+</head>
+<body>
+<main class="container">
+<h1>Create QRcode</h1>
+<section class="menu">
+<button id="gotoMake" class="secondary active">URL/ข้อความ > QR</button>
+<button id="gotoDecode">QR > ข้อความ</button>
+</section>
+<section id="content" class="card"></section>
+</main>
+<div id="toastWrap" class="toast-wrap"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script>
+(function(){
+const content = document.getElementById('content');
+const menuBtns = document.querySelectorAll('.menu button');
+const toastWrap = document.getElementById('toastWrap');
+
+function toast(msg, ms=1800){
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    toastWrap.appendChild(el);
+    setTimeout(()=>{ el.style.opacity='0'; el.style.transition='opacity .25s'; }, ms);
+    setTimeout(()=>el.remove(), ms+300);
+}
+
+// LocalStorage keys
+const STORAGE_MADE = 'qr_made';
+const STORAGE_SCANNED = 'qr_scanned';
+
+function saveToLocal(key, data){
+    let arr = JSON.parse(localStorage.getItem(key) || '[]');
+    arr.unshift(data);
+    arr = arr.slice(0, 50);
+    localStorage.setItem(key, JSON.stringify(arr));
+}
+
+function clearContent(){ content.innerHTML=''; }
+function setActive(btn){ menuBtns.forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+
+/*  QR สร้าง  */
+function viewMake(){
+    clearContent();
+    content.innerHTML=`
+        <h2>สร้าง QR จากข้อความ</h2>
+        <div class="row">
+            <input id="txt" class="input" type="text" placeholder="พิมพ์ URL หรือข้อความ" />
+            <button id="btnMake" class="btn">สร้าง QR</button>
+        </div>
+        <div class="hint">รองรับทั้ง URL และข้อความทั่วไป</div>
+        <div id="qrOut" class="qr-output">QR ของคุณจะแสดงที่นี่</div>
+        <div class="actions">
+            <input id="filenameInput" class="input" type="text" placeholder="ชื่อไฟล์ ไม่รองรับภาษาไทย(ไม่บังคับ)">
+            <select id="formatSelect" class="input">
+                <option value="png">PNG</option>
+                <option value="jpg">JPG</option>
+                <option value="svg">SVG</option>
+            </select>
+            <button id="btnDownload" class="btn btn-green" disabled>ดาวน์โหลด</button>
+            <button id="btnClear" class="btn btn-green">ล้าง</button>
+        </div>
+    `;
+    const txt=document.getElementById('txt');
+    const filenameInput=document.getElementById('filenameInput');
+    const btnMake=document.getElementById('btnMake');
+    const btnDownload=document.getElementById('btnDownload');
+    const btnClear=document.getElementById('btnClear');
+    const qrOut=document.getElementById('qrOut');
+    const formatSelect=document.getElementById('formatSelect');
+    let currentQR = null;
+
+    function makeQR(){
+        const val=txt.value.trim();
+        if(!val){ toast('กรุณากรอกข้อความ'); return; }
+        qrOut.innerHTML='';
+        const containerWidth = qrOut.clientWidth || 260;
+        const qrSize = Math.min(containerWidth - 20, 260);
+
+        new QRCode(qrOut,{ text:val, width:qrSize, height:qrSize });
+        currentQR = qrOut.querySelector('canvas');
+
+        btnDownload.disabled=false;
+        filenameInput.value=val.substring(0,30).replace(/[^a-zA-Z0-9.\- ]/g,'_');
+        saveToLocal(STORAGE_MADE,{ text: val, time: Date.now() });
+        toast('สร้าง QR สำเร็จ');
+    }
+
+    function downloadQR(){
+        if(!currentQR){ toast('ยังไม่มี QR ให้ดาวน์โหลด'); return; }
+        const filename = (filenameInput.value.trim()||'qr_code').replace(/[^a-zA-Z0-9.\- ]/g,'_');
+        const format = formatSelect.value;
+
+        const canvas = currentQR.tagName==='CANVAS'? currentQR : null;
+        const type = format==='jpg'?'image/jpeg':'image/png';
+        const dataUrl = canvas.toDataURL(type);
+        const a = document.createElement('a');
+        a.href=dataUrl; a.download=`${filename}.${format}`;
+        document.body.appendChild(a); a.click(); a.remove();
+
+        toast('ดาวน์โหลด QR แล้ว');
+    }
+
+    btnMake.addEventListener('click', makeQR);
+    txt.addEventListener('keydown',e=>{ if(e.key==='Enter') makeQR(); });
+    btnDownload.addEventListener('click', downloadQR);
+    btnClear.addEventListener('click',()=>{ txt.value=''; filenameInput.value=''; qrOut.innerHTML='QR ของคุณจะแสดงที่นี่'; btnDownload.disabled=true; });
+}
+
+/* QR ถอดรหัส  */
+function viewDecode(){
+    clearContent();
+    content.innerHTML=`
+        <h2>ถอดรหัส QR จากรูปภาพ</h2>
+        <div class="row">
+            <input id="file" type="file" accept="image/*" class="input" />
+            <button id="btnDecode" class="btn">ถอดรหัส</button>
+        </div>
+        <div id="preview" class="qr-output">พรีวิวภาพจะอยู่ที่นี่</div>
+        <div id="result" class="result" hidden>
+            <div style="font-weight:700; margin-bottom:6px;">ผลลัพธ์</div>
+            <div id="resText" class="mono"></div>
+            <div class="actions">
+                <button id="btnCopy" class="btn btn-green">คัดลอกข้อความ</button>
+                <a id="btnOpen" class="btn" target="_blank">เปิดลิงก์</a>
+            </div>
+        </div>
+        <canvas id="canvas" style="display:none;"></canvas>
+    `;
+    const file=document.getElementById('file');
+    const btnDecode=document.getElementById('btnDecode');
+    const preview=document.getElementById('preview');
+    const resultBox=document.getElementById('result');
+    const resText=document.getElementById('resText');
+    const btnCopy=document.getElementById('btnCopy');
+    const btnOpen=document.getElementById('btnOpen');
+    const canvas=document.getElementById('canvas');
+    const ctx=canvas.getContext('2d');
+
+    function showPreview(f){
+        preview.innerHTML='';
+        const img=new Image();
+        const reader=new FileReader();
+        reader.onload=(e)=>{ img.src=e.target.result; preview.appendChild(img); resultBox.hidden=true; };
+        img.style.maxWidth='100%'; reader.readAsDataURL(f);
+    }
+
+    function decodeImg(){
+        const f=file.files[0];
+        if(!f){ toast('กรุณาเลือกไฟล์'); return; }
+        const img=new Image();
+        const reader=new FileReader();
+        reader.onload=(e)=>{
+            img.onload=()=>{
+                canvas.width=img.naturalWidth; canvas.height=img.naturalHeight;
+                ctx.drawImage(img,0,0);
+                const data=ctx.getImageData(0,0,canvas.width,canvas.height);
+                const code=jsQR(data.data,data.width,data.height);
+                if(code){
+                    resText.textContent=code.data;
+                    resultBox.hidden=false;
+                    const isUrl = /^https?:\/\//.test(code.data);
+                    btnOpen.href = isUrl ? code.data : 'https://' + code.data;
+                    btnOpen.style.display = isUrl ? 'inline-block' : 'none';
+                    saveToLocal(STORAGE_SCANNED,{ text: code.data, time: Date.now() });
+                    toast('ถอดรหัสสำเร็จ');
+                }else{
+                    resText.textContent='ไม่พบ QR Code ในภาพนี้';
+                    resultBox.hidden=false;
+                    btnOpen.style.display='none';
+                    toast('ไม่พบ QR Code');
+                }
+            };
+            img.src=e.target.result;
+        };
+        reader.readAsDataURL(f);
+    }
+
+    file.addEventListener('change',e=>{ if(e.target.files[0]) showPreview(e.target.files[0]); });
+    btnDecode.addEventListener('click',decodeImg);
+    btnCopy.addEventListener('click',async()=>{ await navigator.clipboard.writeText(resText.textContent); toast('คัดลอกแล้ว'); });
+}
+
+document.getElementById('gotoMake').addEventListener('click',()=>{ setActive(document.getElementById('gotoMake')); viewMake(); });
+document.getElementById('gotoDecode').addEventListener('click',()=>{ setActive(document.getElementById('gotoDecode')); viewDecode(); });
+
+viewMake();
+})();
+</script>
+</body>
+</html>
